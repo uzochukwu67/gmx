@@ -1,0 +1,197 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id                String    @id @default(uuid())
+  email             String    @unique
+  password          String?
+  name              String?
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+  avatarUrl         String?
+  githubAccessToken String?
+  githubId          String?   @unique
+  githubUsername    String?
+  projects          Project[]
+}
+
+model Project {
+  id                     String             @id @default(uuid())
+  name                   String
+  description            String?
+  context                String?
+  targetAudience         String?
+  tone                   String?
+  website                String?
+  githubRepo             String?
+  contractAddress        String?
+  blockchain             String?
+  createdAt              DateTime           @default(now())
+  updatedAt              DateTime           @updatedAt
+  userId                 String
+  autoPostContentTypes   String[]           @default(["casual_update"])
+  autoPostEnabled        Boolean            @default(false)
+  autoPostPlatforms      String[]           @default([])
+  autoPostReviewRequired Boolean            @default(true)
+  githubInstalled        Boolean            @default(false)
+  githubRepoId           Int?
+  githubWebhookId        Int?
+  lastGithubSync         DateTime?
+  dailyInstructions      String?
+  lastDailyPostAt        DateTime?
+  agentMode              String             @default("manual") // manual, autonomous, hybrid
+  agentConfig            Json?              // Sensor settings, motivation, personality
+  contentPillars         ContentPillar[]
+  generatedContent       GeneratedContent[]
+  githubCommits          GitHubCommit[]
+  postHistory            PostHistory[]
+  user                   User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  scheduledPosts         ScheduledPost[]
+  socialAccounts         SocialAccount[]
+  updates                Update[]
+  agentState             AgentState?
+  agentMemories          AgentMemory[]
+}
+
+model AgentState {
+  id              String   @id @default(uuid())
+  coreMotivation  String
+  personality     String
+  instructionBase String?
+  isActive        Boolean  @default(true)
+  projectId       String   @unique
+  project         Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  updatedAt       DateTime @updatedAt
+}
+
+model AgentMemory {
+  id         String   @id @default(uuid())
+  type       String   // observation, decision, result
+  content    Json
+  importance Int      @default(1)
+  projectId  String
+  project    Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  createdAt  DateTime @default(now())
+
+  @@index([projectId])
+  @@index([type])
+}
+
+model SocialAccount {
+  id               String             @id @default(uuid())
+  platform         String
+  username         String
+  accessToken      String
+  refreshToken     String?
+  tokenExpiry      DateTime?
+  isActive         Boolean            @default(true)
+  createdAt        DateTime           @default(now())
+  updatedAt        DateTime           @updatedAt
+  projectId        String
+  generatedContent GeneratedContent[]
+  project          Project            @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@unique([projectId, platform])
+}
+
+model ContentPillar {
+  id          String   @id @default(uuid())
+  name        String
+  percentage  Int
+  description String?
+  projectId   String
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  project     Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+}
+
+model Update {
+  id               String             @id @default(uuid())
+  title            String?
+  content          String
+  type             String
+  source           String?
+  metadata         Json?
+  createdAt        DateTime           @default(now())
+  projectId        String
+  generatedContent GeneratedContent[]
+  githubCommits    GitHubCommit[]
+  project          Project            @relation(fields: [projectId], references: [id], onDelete: Cascade)
+}
+
+model GeneratedContent {
+  id              String         @id @default(uuid())
+  content         String
+  contentType     String
+  platform        String
+  isThread        Boolean        @default(false)
+  threadParts     Json?
+  status          String         @default("pending")
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @updatedAt
+  projectId       String
+  updateId        String?
+  socialAccountId String?
+  project         Project        @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  socialAccount   SocialAccount? @relation(fields: [socialAccountId], references: [id])
+  update          Update?        @relation(fields: [updateId], references: [id])
+  scheduledPost   ScheduledPost?
+}
+
+model ScheduledPost {
+  id           String           @id @default(uuid())
+  scheduledFor DateTime
+  status       String           @default("scheduled")
+  platform     String
+  attempts     Int              @default(0)
+  lastError    String?
+  createdAt    DateTime         @default(now())
+  updatedAt    DateTime         @updatedAt
+  projectId    String
+  contentId    String           @unique
+  postHistory  PostHistory?
+  content      GeneratedContent @relation(fields: [contentId], references: [id], onDelete: Cascade)
+  project      Project          @relation(fields: [projectId], references: [id], onDelete: Cascade)
+}
+
+model PostHistory {
+  id              String        @id @default(uuid())
+  platform        String
+  platformPostId  String?
+  content         String
+  isThread        Boolean       @default(false)
+  threadParts     Json?
+  postedAt        DateTime      @default(now())
+  engagement      Json?
+  projectId       String
+  scheduledPostId String        @unique
+  project         Project       @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  scheduledPost   ScheduledPost @relation(fields: [scheduledPostId], references: [id], onDelete: Cascade)
+}
+
+model GitHubCommit {
+  id           String   @id @default(uuid())
+  sha          String   @unique
+  message      String
+  author       String
+  authorEmail  String?
+  committedAt  DateTime
+  url          String
+  additions    Int      @default(0)
+  deletions    Int      @default(0)
+  filesChanged Int      @default(0)
+  projectId    String
+  updateId     String?
+  createdAt    DateTime @default(now())
+  project      Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  update       Update?  @relation(fields: [updateId], references: [id])
+
+  @@index([projectId])
+  @@index([committedAt])
+}
